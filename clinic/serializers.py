@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Doctor, Patient
+from .models import Doctor, Patient, PatientDoctorMapping
 
 
 class PatientSerializer(serializers.ModelSerializer):
@@ -44,3 +44,31 @@ class DoctorSerializer(serializers.ModelSerializer):
         if existing.exists():
             raise serializers.ValidationError("A doctor with this email already exists.")
         return value
+
+
+class MappingSerializer(serializers.ModelSerializer):
+    patient_name = serializers.CharField(source="patient.name", read_only=True)
+    doctor_name = serializers.CharField(source="doctor.name", read_only=True)
+
+    class Meta:
+        model = PatientDoctorMapping
+        fields = [
+            "id",
+            "patient",
+            "patient_name",
+            "doctor",
+            "doctor_name",
+            "created_at",
+        ]
+        read_only_fields = ["id", "patient_name", "doctor_name", "created_at"]
+        validators = []
+
+    def validate(self, attrs):
+        already_assigned = PatientDoctorMapping.objects.filter(
+            patient=attrs["patient"], doctor=attrs["doctor"]
+        ).exists()
+        if already_assigned:
+            raise serializers.ValidationError(
+                {"detail": "This doctor is already assigned to this patient."}
+            )
+        return attrs

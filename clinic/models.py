@@ -57,3 +57,30 @@ class Doctor(models.Model):
 
     def __str__(self):
         return f"Dr. {self.name} ({self.specialization})"
+
+
+class PatientDoctorMapping(models.Model):
+    patient = models.ForeignKey(
+        Patient, on_delete=models.CASCADE, related_name="doctor_mappings"
+    )
+    doctor = models.ForeignKey(
+        Doctor, on_delete=models.CASCADE, related_name="patient_mappings"
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="assignments_made",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["patient", "doctor"], name="unique_patient_doctor"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.patient} -> {self.doctor}"

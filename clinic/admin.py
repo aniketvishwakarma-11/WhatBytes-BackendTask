@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Doctor, Patient
+from .models import Doctor, Patient, PatientDoctorMapping
 
 
 @admin.register(Patient)
@@ -17,3 +17,9 @@ class DoctorAdmin(admin.ModelAdmin):
     list_filter = ["specialization"]
     search_fields = ["name", "specialization", "email"]
     raw_id_fields = ["created_by"]
+
+
+@admin.register(PatientDoctorMapping)
+class PatientDoctorMappingAdmin(admin.ModelAdmin):
+    list_display = ["patient", "doctor", "assigned_by", "created_at"]
+    raw_id_fields = ["patient", "doctor", "assigned_by"]
