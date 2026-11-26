@@ -2,6 +2,10 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
+phone_validator = RegexValidator(
+    r"^\+?[0-9][0-9\- ]{6,18}$", "Enter a valid phone number."
+)
+
 
 class Patient(models.Model):
     class Gender(models.TextChoices):
@@ -19,10 +23,7 @@ class Patient(models.Model):
         validators=[MinValueValidator(0), MaxValueValidator(120)]
     )
     gender = models.CharField(max_length=1, choices=Gender.choices)
-    phone = models.CharField(
-        max_length=20,
-        validators=[RegexValidator(r"^\+?[0-9][0-9\- ]{6,18}$", "Enter a valid phone number.")],
-    )
+    phone = models.CharField(max_length=20, validators=[phone_validator])
     address = models.TextField(blank=True)
     medical_history = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -33,3 +34,26 @@ class Patient(models.Model):
 
     def __str__(self):
         return f"{self.name} (#{self.pk})"
+
+
+class Doctor(models.Model):
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="doctors",
+    )
+    name = models.CharField(max_length=120)
+    specialization = models.CharField(max_length=120)
+    email = models.EmailField(unique=True)
+    phone = models.CharField(max_length=20, validators=[phone_validator])
+    experience_years = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(0), MaxValueValidator(60)]
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"Dr. {self.name} ({self.specialization})"
