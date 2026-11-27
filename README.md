@@ -1,5 +1,7 @@
 # Healthcare Backend — Django REST Framework + PostgreSQL
 
+[![tests](https://github.com/aniketvishwakarma-11/WhatBytes-BackendTask/actions/workflows/tests.yml/badge.svg)](https://github.com/aniketvishwakarma-11/WhatBytes-BackendTask/actions/workflows/tests.yml)
+
 JWT-secured API for managing patients, doctors and patient–doctor assignments.
 
 **Stack:** Django 5.2 LTS · DRF 3.18 · djangorestframework-simplejwt 5.5 · PostgreSQL 16 (Docker) · pytest 9
@@ -234,6 +236,11 @@ coverage run --source=accounts,clinic,config \
 
 The suite needs a Postgres role that can create databases; the Compose
 `healthcare` role is the cluster superuser, so the default setup works.
+
+CI runs the same suite on every push and pull request:
+`.github/workflows/tests.yml` starts a Postgres 16 service container, installs
+`requirements-dev.txt` and runs pytest with coverage. The badge above shows the
+latest result.
 
 Cases cover register/login/refresh/me, every CRUD verb, owner isolation for
 patients and mappings, creator-only doctor writes, validation boundaries,
