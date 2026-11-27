@@ -6,7 +6,7 @@
     "description": "JWT-secured healthcare API. Run Auth > Login first: it stores access_token and refresh_token. Create requests store patient_id, doctor_id and mapping_id automatically."
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "baseUrl", "value": "http://127.0.0.1:8001" },
     { "key": "access_token", "value": "" },
     { "key": "refresh_token", "value": "" },
     { "key": "patient_id", "value": "" },

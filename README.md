@@ -84,10 +84,14 @@ python manage.py seed_demo          # demo@example.com / DemoPass!2026
 ### 4. Run
 
 ```bash
-python manage.py runserver
-curl http://127.0.0.1:8000/api/health/
+python manage.py runserver 8001
+curl http://127.0.0.1:8001/api/health/
 # {"status":"ok","database":"ok"}
 ```
+
+Port 8001 is used here because another local container already publishes
+port 8000 on this machine; any free port works, just keep the Postman
+`{{baseUrl}}` variable in sync.
 
 ## Environment variables
 
@@ -118,7 +122,7 @@ returned as a JSON 500 instead of an HTML error page.
 | GET | `/api/health/` | — | 200, or 503 if the DB is unreachable | — |
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/auth/register/ \
+curl -X POST http://127.0.0.1:8001/api/auth/register/ \
   -H "Content-Type: application/json" \
   -d '{"name":"Aniket","email":"aniket@example.com","password":"Str0ngPass!23"}'
 ```
@@ -216,7 +220,7 @@ throttle-safe duplicate checks and the JSON 500 handler.
 ## Postman
 
 Import `Healthcare.postman_collection.json`, keep `{{baseUrl}}` at
-`http://127.0.0.1:8000`, then run **Auth → Login** first: its test script stores
+`http://127.0.0.1:8001`, then run **Auth → Login** first: its test script stores
 `{{access_token}}` / `{{refresh_token}}`. The create requests store
 `{{patient_id}}`, `{{doctor_id}}` and `{{mapping_id}}` automatically, so the
 rest of the collection runs top to bottom.
