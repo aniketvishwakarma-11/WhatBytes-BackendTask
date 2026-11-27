@@ -4,7 +4,8 @@ JWT-secured API for managing patients, doctors and patient–doctor assignments.
 
 **Stack:** Django 5.2 LTS · DRF 3.18 · djangorestframework-simplejwt 5.5 · PostgreSQL 16 (Docker) · pytest 9
 
-**Status:** 46 API tests passing, 96% line coverage, every view at 100%.
+**Status:** 56 API tests passing, 97% coverage of the application code (every
+view at 100%), excluding Django boilerplate and the dev-only `seed_demo` command.
 
 ## Project layout
 
@@ -13,6 +14,7 @@ config/       settings (env-driven), root URLs, health view, JSON exception hand
 accounts/     custom user (email login), register / login / refresh / me
 clinic/       Patient, Doctor, PatientDoctorMapping, viewsets, seed_demo command
 tests/        pytest API suite (auth, patients, doctors, mappings, health)
+Postman-Collections-Runs/  exported Postman collection (v2.1) + run screenshots
 docker-compose.yml
 ```
 
@@ -34,7 +36,8 @@ Access rules (deliberately stricter than the spec's silence):
 | Mapping | only mappings of your own patients | assign only to your own patients |
 
 Patients use 404 because the record is invisible; doctors use 403 because every
-user can already see the record. Neither ever confirms another user's *patient* exists.
+user can already see the record. Assigning a foreign patient returns the same
+400 as an unknown id, so nothing about another user's records is confirmed.
 
 ## Running locally (Windows)
 
@@ -129,7 +132,8 @@ curl -X POST http://127.0.0.1:8001/api/auth/register/ \
 
 Passwords pass Django's four default validators. Register and login are
 throttled at 10 requests/minute per IP; access tokens last 30 minutes,
-refresh tokens 7 days.
+refresh tokens 7 days. Emails are matched case-insensitively end to end, so
+`Aniket@Example.com` logs into the account registered as `aniket@example.com`.
 
 ### Patients — Bearer required
 
@@ -158,7 +162,7 @@ and an optional leading `+`.
 | GET | `/api/doctors/` | **all** doctors, as the spec requires; search/ordering/pagination |
 | GET | `/api/doctors/<id>/` | any authenticated user |
 | PUT / PATCH | `/api/doctors/<id>/` | creator only, otherwise 403 |
-| DELETE | `/api/doctors/<id>/` | creator only, otherwise 403 |
+| DELETE | `/api/doctors/<id>/` | creator only, otherwise 403; **409** while the doctor still has patient assignments |
 
 ```json
 {"name": "Meera Iyer", "specialization": "Cardiology",
@@ -166,7 +170,9 @@ and an optional leading `+`.
  "phone": "9876511111", "experience_years": 12}
 ```
 
-Emails are unique case-insensitively; `experience_years` is 0–60.
+Emails are unique case-insensitively; `experience_years` is 0–60. Responses
+carry an `is_owner` boolean instead of the internal creator id, so clients can
+decide whether to show edit controls without leaking user ids.
 
 ### Mappings — Bearer required
 
@@ -189,25 +195,30 @@ in one view and documented here. A mapping list response looks like:
 
 Assigning the same doctor to the same patient twice returns
 400 `{"detail": ["This doctor is already assigned to this patient."]}`,
-backed by a unique constraint in the database.
+backed by a unique constraint in the database. A patient id that belongs to
+someone else is rejected with the same 400 `{"patient": ["Invalid pk ..."]}`
+as a nonexistent id — the request cannot be used to probe other users' records.
 
 ### Error codes used
 
 | Code | When |
 |---|---|
-| 400 | validation, duplicate mapping, unknown doctor |
+| 400 | validation, duplicate mapping, unknown or foreign patient/doctor |
 | 401 | missing/expired/invalid token, bad credentials |
 | 403 | doctor write by a non-creator |
 | 404 | patient outside your scope, unknown id |
+| 409 | deleting a doctor who still has patient assignments |
 | 429 | auth throttle exceeded |
 | 503 | health check with an unreachable database |
 
 ## Tests
 
 ```bash
-pytest                                              # 46 tests, fresh test DB
+pytest                                              # 56 tests, fresh test DB
 pytest --reuse-db                                   # faster repeat runs
-coverage run -m pytest && coverage report -m
+coverage run --source=accounts,clinic,config \
+  --omit="*/asgi.py,*/wsgi.py,clinic/management/commands/seed_demo.py" \
+  -m pytest && coverage report -m
 ```
 
 The suite needs a Postgres role that can create databases; the Compose
@@ -215,15 +226,33 @@ The suite needs a Postgres role that can create databases; the Compose
 
 Cases cover register/login/refresh/me, every CRUD verb, owner isolation for
 patients and mappings, creator-only doctor writes, validation boundaries,
-throttle-safe duplicate checks and the JSON 500 handler.
+throttle-safe duplicate checks, duplicate-insert races (the DB constraint is
+what returns the 400), the 409 on deleting a mapped doctor, probe resistance
+for foreign patient ids and the JSON 500 handler.
 
 ## Postman
 
-Import `Healthcare.postman_collection.json`, keep `{{baseUrl}}` at
-`http://127.0.0.1:8001`, then run **Auth → Login** first: its test script stores
-`{{access_token}}` / `{{refresh_token}}`. The create requests store
-`{{patient_id}}`, `{{doctor_id}}` and `{{mapping_id}}` automatically, so the
-rest of the collection runs top to bottom.
+`Postman-Collections-Runs/Healthcare Backend (Postman).postman_collection.json`
+is the collection exported from Postman (v2.1) after the run whose screenshots
+sit in the same folder — 14 tests, 14 passed, 0 failed. Bearer auth is set once
+at collection level as `{{access_token}}`, and `{{baseUrl}}` is
+`http://127.0.0.1:8001`.
+
+Run it top to bottom:
+
+1. **Login** (`demo@example.com` / `DemoPass!2026`) stores `{{access_token}}`
+   and `{{refresh_token}}`; **Refresh Access Token** rotates the access token.
+2. **Create Patient**, **Create Doctor** and **Assign Doctor to Patient** store
+   `{{patient_id}}`, `{{doctor_id}}` and `{{mapping_id}}`; the Get/Update/Delete
+   requests read those ids from the variables.
+3. **Delete Patient** and **Delete Doctor** are left out of a run — they would
+   remove the records the mapping requests operate on, and a mapped doctor
+   deliberately returns 409.
+
+Before a rerun, change the email in **Create Doctor** and **Update Doctor**:
+doctor emails are unique, so a repeat returns 400. **Register** is a one-off —
+it re-registers `postman.user1@example.com` and returns 400 once that account
+exists.
 
 ## Design notes
 
@@ -235,6 +264,11 @@ rest of the collection runs top to bottom.
   omitted optional fields (e.g. `address`); use `PATCH` for true partial updates.
 - Empty data is scoped at the queryset level (`get_queryset`), not in the view
   body, so list, retrieve, update and delete all share one isolation rule.
+- Uniqueness is enforced twice: serializer validation gives clean 400s, and the
+  database constraint is caught in `perform_create`/`perform_update` so two
+  simultaneous duplicate requests get a 400 instead of a 500.
+- Mappings point at doctors with `on_delete=PROTECT`; deleting a mapped doctor
+  returns 409 instead of silently deleting assignments other users rely on.
 - No token blacklist app: the spec has no logout endpoint, so revocation is
   deliberately out of scope (refresh lifetime is 7 days).
 

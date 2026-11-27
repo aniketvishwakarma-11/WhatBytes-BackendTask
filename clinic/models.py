@@ -64,7 +64,7 @@ class PatientDoctorMapping(models.Model):
         Patient, on_delete=models.CASCADE, related_name="doctor_mappings"
     )
     doctor = models.ForeignKey(
-        Doctor, on_delete=models.CASCADE, related_name="patient_mappings"
+        Doctor, on_delete=models.PROTECT, related_name="patient_mappings"
     )
     assigned_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

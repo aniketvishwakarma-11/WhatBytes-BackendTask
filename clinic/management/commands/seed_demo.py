@@ -46,12 +46,15 @@ class Command(BaseCommand):
             )
             doctors.append(doctor)
 
-        PatientDoctorMapping.objects.get_or_create(
-            patient=patients[0], doctor=doctors[0]
-        )
-        PatientDoctorMapping.objects.get_or_create(
-            patient=patients[1], doctor=doctors[1]
-        )
+        for patient, doctor in zip(patients, doctors):
+            mapping, created = PatientDoctorMapping.objects.get_or_create(
+                patient=patient,
+                doctor=doctor,
+                defaults={"assigned_by": user},
+            )
+            if not created and mapping.assigned_by_id is None:
+                mapping.assigned_by = user
+                mapping.save(update_fields=["assigned_by"])
 
         self.stdout.write(
             self.style.SUCCESS(f"Demo login: {DEMO_EMAIL} / {DEMO_PASSWORD}")

@@ -1,6 +1,8 @@
+from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.shortcuts import get_object_or_404
 from rest_framework import filters, generics, status, viewsets
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -35,7 +37,36 @@ class DoctorViewSet(viewsets.ModelViewSet):
     ordering = ["name"]
 
     def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
+        try:
+            with transaction.atomic():
+                serializer.save(created_by=self.request.user)
+        except IntegrityError:
+            raise ValidationError(
+                {"email": ["A doctor with this email already exists."]}
+            )
+
+    def perform_update(self, serializer):
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError:
+            raise ValidationError(
+                {"email": ["A doctor with this email already exists."]}
+            )
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": (
+                        "This doctor still has patient assignments. "
+                        "Remove the mappings first."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
 
 class MappingListCreateView(generics.ListCreateAPIView):
@@ -48,10 +79,13 @@ class MappingListCreateView(generics.ListCreateAPIView):
         ).select_related("patient", "doctor")
 
     def perform_create(self, serializer):
-        patient = serializer.validated_data["patient"]
-        if patient.created_by_id != self.request.user.id:
-            raise NotFound("Patient not found.")
-        serializer.save(assigned_by=self.request.user)
+        try:
+            with transaction.atomic():
+                serializer.save(assigned_by=self.request.user)
+        except IntegrityError:
+            raise ValidationError(
+                {"detail": "This doctor is already assigned to this patient."}
+            )
 
 
 class MappingDetailView(APIView):
@@ -71,7 +105,9 @@ class MappingDetailView(APIView):
         )
         doctors = []
         for mapping in mappings:
-            doctor = DoctorSerializer(mapping.doctor).data
+            doctor = DoctorSerializer(
+                mapping.doctor, context={"request": request}
+            ).data
             doctor["mapping_id"] = mapping.id
             doctors.append(doctor)
         return Response({"patient": PatientSerializer(patient).data, "doctors": doctors})

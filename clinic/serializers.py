@@ -21,6 +21,8 @@ class PatientSerializer(serializers.ModelSerializer):
 
 
 class DoctorSerializer(serializers.ModelSerializer):
+    is_owner = serializers.SerializerMethodField()
+
     class Meta:
         model = Doctor
         fields = [
@@ -30,11 +32,19 @@ class DoctorSerializer(serializers.ModelSerializer):
             "email",
             "phone",
             "experience_years",
-            "created_by",
+            "is_owner",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_by", "created_at", "updated_at"]
+        read_only_fields = ["id", "is_owner", "created_at", "updated_at"]
+
+    def get_is_owner(self, obj):
+        request = self.context.get("request")
+        return bool(
+            request
+            and request.user.is_authenticated
+            and obj.created_by_id == request.user.id
+        )
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -62,6 +72,17 @@ class MappingSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "patient_name", "doctor_name", "created_at"]
         validators = []
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Scope the FK so foreign patient ids fail the same way as unknown
+        # ones; otherwise validation leaks which foreign patients exist and
+        # whether they are already assigned to a given doctor.
+        request = self.context.get("request")
+        if request and request.user.is_authenticated:
+            self.fields["patient"].queryset = Patient.objects.filter(
+                created_by=request.user
+            )
 
     def validate(self, attrs):
         already_assigned = PatientDoctorMapping.objects.filter(

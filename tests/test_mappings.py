@@ -1,7 +1,10 @@
+import json
 import pytest
+from unittest.mock import patch
 from rest_framework import status
 
 from clinic.models import PatientDoctorMapping
+from clinic.serializers import MappingSerializer
 
 LIST = "/api/mappings/"
 
@@ -28,7 +31,7 @@ def test_duplicate_assignment_rejected(client, patient, doctor):
         LIST, {"patient": patient.id, "doctor": doctor.id}, format="json"
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert "already assigned" in response.json()["detail"][0]
+    assert "already assigned" in json.dumps(response.json())
 
 
 @pytest.mark.django_db
@@ -36,7 +39,32 @@ def test_foreign_patient_cannot_be_assigned(client, other_patient, doctor):
     response = client.post(
         LIST, {"patient": other_patient.id, "doctor": doctor.id}, format="json"
     )
-    assert response.status_code == status.HTTP_404_NOT_FOUND
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "patient" in response.json()
+
+
+@pytest.mark.django_db
+def test_foreign_patient_probe_reveals_nothing(client, other_patient, doctor):
+    PatientDoctorMapping.objects.create(patient=other_patient, doctor=doctor)
+    response = client.post(
+        LIST, {"patient": other_patient.id, "doctor": doctor.id}, format="json"
+    )
+    body = response.json()
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "patient" in body
+    assert "already assigned" not in json.dumps(body)
+
+
+@pytest.mark.django_db
+def test_nonexistent_patient_fails_like_foreign_patient(client, other_patient, doctor):
+    foreign = client.post(
+        LIST, {"patient": other_patient.id, "doctor": doctor.id}, format="json"
+    )
+    missing = client.post(
+        LIST, {"patient": 999999, "doctor": doctor.id}, format="json"
+    )
+    assert foreign.status_code == missing.status_code == status.HTTP_400_BAD_REQUEST
+    assert list(foreign.json()) == list(missing.json()) == ["patient"]
 
 
 @pytest.mark.django_db
@@ -89,3 +117,14 @@ def test_delete_foreign_mapping_returns_404(client, other_patient, other_doctor)
 @pytest.mark.django_db
 def test_unauthenticated_returns_401(anon_client):
     assert anon_client.get(LIST).status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
+def test_duplicate_race_returns_400(client, patient, doctor):
+    client.post(LIST, {"patient": patient.id, "doctor": doctor.id}, format="json")
+    with patch.object(MappingSerializer, "validate", lambda self, attrs: attrs):
+        response = client.post(
+            LIST, {"patient": patient.id, "doctor": doctor.id}, format="json"
+        )
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "already assigned" in json.dumps(response.json())
