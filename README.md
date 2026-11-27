@@ -7,6 +7,17 @@ JWT-secured API for managing patients, doctors and patient–doctor assignments.
 **Status:** 56 API tests passing, 97% coverage of the application code (every
 view at 100%), excluding Django boilerplate and the dev-only `seed_demo` command.
 
+## Reviewer quick check
+
+- `Postman-Collections-Runs/` contains the exported Postman collection plus
+  screenshots of the verification run — 14 assertions, 14 passed, 0 failed —
+  against the API running locally on port 8001.
+- Import `Healthcare Backend (Postman).postman_collection.json`, keep
+  `{{baseUrl}}` at `http://127.0.0.1:8001`, and run `Login` first; it stores the
+  token and every later request reuses it.
+- `pytest` runs the 56-case suite; every endpoint, access rule and error code
+  is documented below.
+
 ## Project layout
 
 ```
